@@ -71,6 +71,15 @@ exclude-newer = "14 days"
 exclude-newer-package = { jointfm-client = "0 days" }
 # Windows is unsupported; resolve the lock only for the supported platforms.
 environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
+# Security floor for soupsieve, which the dev group pulls in through
+# portfolio-optimization and yfinance; a dependency that pins below it fails
+# the lock.
+constraint-dependencies = ["soupsieve>=4.0.0"]
+
+[tool.uv.dependency-groups]
+# soupsieve 4, the security floor above, requires Python 3.11.5. The package
+# itself does not depend on soupsieve, so only the dev group raises its floor.
+dev = { requires-python = ">=3.11.5" }
 
 [tool.uv.sources]
 # The first revision with the scenario-generator extension point.
