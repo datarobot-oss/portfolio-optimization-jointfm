@@ -70,6 +70,13 @@ class JointFMSettings(BaseModel):
         - 'historical': mean of the look-back window's returns, the value
           the built-in generators use
         Default is 'exact'.
+    freq : int, optional
+        Period, in rows, of the returns the generator is handed, as in
+        ``ReturnsComputeSettings.freq``. Required when the returns dictionary
+        carries no ``freq`` of its own, because the generator then cannot
+        tell one-period returns from overlapping multi-period ones; refused
+        when it differs from a ``freq`` the dictionary carries. Default is
+        None, which reads the dictionary's.
     dotenv_path : str, optional
         ``.env`` file the client reads its environment variables from; a
         missing file is skipped. None reads only the process environment.
@@ -91,6 +98,11 @@ class JointFMSettings(BaseModel):
     )
     expected_return: Literal["exact", "scenario", "historical"] = Field(
         default="exact", description="Source of CvarData.mean"
+    )
+    freq: Optional[int] = Field(
+        default=None,
+        ge=1,
+        description="Period of the returns in rows; None reads the returns' own",
     )
     dotenv_path: Optional[str] = Field(
         default=".env", description="Client .env file; None skips it"

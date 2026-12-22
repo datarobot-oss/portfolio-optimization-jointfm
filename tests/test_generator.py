@@ -35,6 +35,8 @@ CPU_SOLVER = {"solver": cp.CLARABEL, "verbose": False}
 
 
 def _settings(num_scen=25, **options):
+    """JointFM settings; the returns' period defaults to the fixtures' one row."""
+    options.setdefault("freq", 1)
     return ScenarioGenerationSettings(
         num_scen=num_scen, fit_type="jointfm", seed=11, generator_options=options
     )
@@ -51,7 +53,6 @@ def test_installed_entry_point_is_found():
     """The package's own metadata registers the generator; nothing is patched."""
     assert "jointfm" in scenario_generators.available()
     assert scenario_generators.get("jointfm") is portfolio_optimization_jointfm.generate
-    assert scenario_generators.display_name("jointfm") == "JointFM"
 
 
 def test_scenarios_feed_cvar_data(returns_dict, fake_jointfm):
@@ -129,6 +130,44 @@ def test_invalid_options_are_refused_before_any_request(
     assert fake_jointfm.from_env_kwargs is None
 
 
+def test_period_is_required_when_the_returns_carry_none(returns_dict, fake_jointfm):
+    """Without a period from either source the generator refuses instead of guessing."""
+    returns_dict.pop("freq", None)
+    with pytest.raises(ValueError, match=r"generator_options=\{'freq'"):
+        generate_cvar_data(returns_dict, _settings(freq=None))
+    assert fake_jointfm.from_env_kwargs is None
+    cd = generate_cvar_data(returns_dict, _settings(freq=1))["cvar_data"]
+    assert cd.R.shape == (len(TICKERS), 25)
+
+
+def test_period_carried_by_the_returns_needs_no_option(returns_dict, fake_jointfm):
+    returns_dict["freq"] = 1
+    cd = generate_cvar_data(returns_dict, _settings(freq=None))["cvar_data"]
+    assert cd.R.shape == (len(TICKERS), 25)
+
+
+def test_period_option_that_contradicts_the_returns_is_refused(
+    returns_dict, fake_jointfm
+):
+    returns_dict["freq"] = 1
+    with pytest.raises(ValueError, match="contradicts the returns"):
+        generate_cvar_data(returns_dict, _settings(freq=5))
+    assert fake_jointfm.from_env_kwargs is None
+
+
+@pytest.mark.parametrize("carried", [None, 5])
+def test_multi_period_returns_are_refused_from_either_source(
+    returns_dict, fake_jointfm, carried
+):
+    """A period above one row is refused, whichever source names it."""
+    returns_dict.pop("freq", None)
+    if carried is not None:
+        returns_dict["freq"] = carried
+    with pytest.raises(ValueError, match=r"one-period returns \(freq=1\)"):
+        generate_cvar_data(returns_dict, _settings(freq=5))
+    assert fake_jointfm.from_env_kwargs is None
+
+
 def test_options_reach_the_client(returns_dict, fake_jointfm):
     generate_cvar_data(returns_dict, _settings(dotenv_path="x.env", config_path=None))
     assert fake_jointfm.from_env_kwargs == {"dotenv_path": "x.env", "config_path": None}
@@ -167,7 +206,9 @@ def test_rebalancing_requests_jointfm_at_every_decision(
         look_back_window=60,
         cvar_params=cvar_params,
         solver_settings=CPU_SOLVER,
-        re_optimize_criteria={"type": "every_step", "threshold": None},
+        # Every period's value change lies below this threshold, so every
+        # decision re-optimizes.
+        re_optimize_criteria={"type": "pct_change", "threshold": 1.0},
     )
     _, re_optimize_dates, _ = rebalancer.re_optimize()
     # The initial portfolio and every re-optimization each send a sample

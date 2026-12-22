@@ -99,13 +99,11 @@ curl -s http://127.0.0.1:8080/healthz
 
 ## 2. Install NVIDIA's package with the extension point
 
-NVIDIA's package is not on PyPI, so install it from its repository. The scenario-generator extension point is not on NVIDIA's `main` branch yet; until it is, check out commit `7d0bfc8`, the revision that introduces it. Any later revision that has `src/scenario_generators.py` works as well.
+NVIDIA's package is not on PyPI, so install it from its repository. Any revision that has the scenario-generator extension point, `src/scenario_generators.py`, works.
 
 ```sh
 git clone https://github.com/NVIDIA-AI-Blueprints/portfolio-optimization.git
 cd portfolio-optimization
-git fetch origin 7d0bfc8326802c443b296270034e3259212f6450
-git checkout -b scenario-generators FETCH_HEAD
 uv sync --extra cuda13    # CUDA 13; --extra cuda12 for CUDA 12; no extra for CPU only
 ```
 
@@ -176,7 +174,9 @@ prices = utils.get_input_data("data/stock_data/dow30.csv").tail(253)
 returns_dict = utils.calculate_returns(
     prices, None, ReturnsComputeSettings(return_type="LOG")
 )
-settings = ScenarioGenerationSettings(num_scen=2000, fit_type="jointfm", seed=0)
+settings = ScenarioGenerationSettings(
+    num_scen=2000, fit_type="jointfm", seed=0, generator_options={"freq": 1}
+)
 returns_dict = generate_cvar_data(returns_dict, settings)
 
 cvar_params = CvarParameters(
@@ -200,11 +200,11 @@ result, portfolio = cvar_optimizer.CVaR(
 
 - set `fit_type="jointfm"`;
 - remove the settings of the generator that JointFM replaces, such as `kde_settings`;
-- add `generator_options={"dotenv_path": ...}`, naming the `.env` with the client settings relative to the working directory of the process that runs the workflow.
+- add `generator_options={"dotenv_path": ..., "freq": ...}`: `dotenv_path` names the `.env` with the client settings relative to the working directory of the process that runs the workflow, and `freq` repeats the `freq` of the `ReturnsComputeSettings` the workflow computes its returns with.
 
 Leave every other argument (`num_scen`, `seed`, `verbose`) and every call that receives the settings unchanged.
 
-`dotenv_path` defaults to `.env` in the working directory, and a missing file is skipped. A notebook kernel runs in the notebook's folder, so NVIDIA's notebooks in `notebooks/` need `"../.env"`; without it, the first JointFM request fails with `JOINTFM_SCHEMA_VERSION is required`. For example, NVIDIA's `notebooks/rebalancing_strategies.ipynb` builds its KDE settings like this:
+`freq` is needed because NVIDIA's returns do not carry their period, and the generator takes one-period returns only: without the option it refuses the call rather than assume the period. `dotenv_path` defaults to `.env` in the working directory, and a missing file is skipped. A notebook kernel runs in the notebook's folder, so NVIDIA's notebooks in `notebooks/` need `"../.env"`; without it, the first JointFM request fails with `JOINTFM_SCHEMA_VERSION is required`. For example, NVIDIA's `notebooks/rebalancing_strategies.ipynb` builds its KDE settings like this:
 
 ```python
 rebal_scenario_generation_settings = ScenarioGenerationSettings(
@@ -221,7 +221,7 @@ and switches to JointFM like this, with both rebalancing strategies unchanged:
 rebal_scenario_generation_settings = ScenarioGenerationSettings(
     num_scen=10000,  # Number of return scenarios to simulate
     fit_type="jointfm",
-    generator_options={"dotenv_path": "../.env"},
+    generator_options={"dotenv_path": "../.env", "freq": 1},
     verbose=False,
 )
 ```
@@ -236,6 +236,7 @@ The generator's own options go into `generator_options`, for example `generator_
 | --- | --- | --- |
 | `forecast_series` | `"log_price"` | The series of each asset that JointFM reads and forecasts, rebuilt from the window's returns: `"log_price"`, `"price"`, `"log_return"`, or `"linear_return"`; see below |
 | `expected_return` | `"exact"` | `"exact"` takes the expected returns from the exact mean of JointFM's forecast, with one more request per call; `"scenario"` from the mean of the JointFM scenarios, which carries their Monte Carlo noise; `"historical"` uses the look-back window's mean, as the built-in generators do |
+| `freq` | `None` | Period, in rows, of the returns the workflow computes, as in `ReturnsComputeSettings.freq`. Required while the returns handed to the generator carry no period of their own; refused when it differs from a period they do carry. `None` reads the returns' own period |
 | `dotenv_path` | `".env"` | `.env` file the client reads; `None` reads only the process environment |
 | `config_path` | `"config.yaml"` | `jointfm-client` configuration file, such as the retry settings of step 4; a missing file is skipped |
 
@@ -262,6 +263,7 @@ JointFM centers every series on its last history value, which suits price series
 | `ImportError: cannot import name 'scenario_generators' from 'portfolio_optimization'`, or `fit_type` `Input should be 'gaussian', 'kde' or 'no_fit'` | NVIDIA's package is at a revision without the extension point | Step 2 |
 | `JointFMConfigurationError: JOINTFM_SCHEMA_VERSION is required` | The client found no `.env` with its settings at `dotenv_path`, which is resolved from the working directory; a notebook runs in its own folder | Step 4, and set `generator_options={"dotenv_path": "../.env"}` in notebooks (see *Switching a workflow to JointFM*) |
 | A scenario call hangs for minutes, then `JointFMRequestError: JointFM HTTP request failed: ... Connection refused` | The runner is not running at `JOINTFM_LOCAL_BASE_URL` | Check `curl http://127.0.0.1:8080/healthz`; step 4 shortens the retries |
+| `fit_type='jointfm' needs the period of the returns, and the returns dictionary carries no 'freq'` | The returns do not say over how many rows they were computed | Add `"freq": 1` to `generator_options`, the `freq` of the workflow's `ReturnsComputeSettings` |
 | `ValidationError: 1 validation error for JointFMSettings ... Extra inputs are not permitted` | A misspelled key in `generator_options` | Use the option names of step 5 |
 | `fit_type='jointfm' forecasts all assets jointly in one request, and the served model accepts 1 to 100 series; got N assets` | The universe is larger than the runner's `max_series` | Select fewer assets |
 | `fit_type='jointfm' needs return_type in ('LOG', 'LINEAR')` or `needs one-period returns (freq=1)` | Returns without a price level, or overlapping multi-period returns | Compute returns with `return_type="LOG"` or `"LINEAR"` and `freq=1` |

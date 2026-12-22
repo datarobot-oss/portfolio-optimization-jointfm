@@ -82,8 +82,8 @@ constraint-dependencies = ["soupsieve>=4.0.0"]
 dev = { requires-python = ">=3.11.5" }
 
 [tool.uv.sources]
-# The first revision with the scenario-generator extension point.
-portfolio-optimization = { git = "https://github.com/NVIDIA-AI-Blueprints/portfolio-optimization.git", rev = "7d0bfc8326802c443b296270034e3259212f6450" }
+# NVIDIA's package is not on PyPI; uv.lock records the revision the tests ran against.
+portfolio-optimization = { git = "https://github.com/NVIDIA-AI-Blueprints/portfolio-optimization.git" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/portfolio_optimization_jointfm"]
