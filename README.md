@@ -114,19 +114,13 @@ Clone this repository into the workspace, then install it into the environment o
 ```sh
 git clone https://github.com/datarobot-oss/portfolio-optimization-jointfm.git
 cd portfolio-optimization
-uv pip install -e ../portfolio-optimization-jointfm
+uv pip install --project ../portfolio-optimization-jointfm --python .venv/bin/python -e ../portfolio-optimization-jointfm
 uv run python -c "from portfolio_optimization import scenario_generators as g; print(g.available())"
 ```
 
-The last command prints `['gaussian', 'jointfm', 'kde', 'no_fit']`. This package is not in NVIDIA's lockfile, so `uv sync` removes it again, while `uv run` keeps it. Reinstall it after every `uv sync`.
+The last command prints `['gaussian', 'jointfm', 'kde', 'no_fit']`. The `--python` option selects NVIDIA's environment. The `--project` option applies this package's dependency rules. The released client still imports `orjson`, so this project excludes that distribution and uses `meteorjson[orjson]` to provide the import. Omitting `--project` or using `uv run --with` can install both distributions.
 
-For scripts, `uv run --with` adds this package for one command instead, without installing it, so it survives every `uv sync`:
-
-```sh
-uv run --with ../portfolio-optimization-jointfm python example.py
-```
-
-A notebook kernel runs the checkout's own `.venv`, so notebooks need the installed package.
+NVIDIA's lockfile omits this package. Repeat the install command after each `uv sync`. Scripts and notebooks can then use the same environment. For example, run a script with `uv run python example.py`.
 
 ## 4. Point the client at the runner
 
@@ -286,6 +280,20 @@ task build         # builds the wheel and source distribution into dist/ and che
 Every commit stamps the DataRobot Apache-2.0 license header, which [.licenserc.yaml](https://github.com/datarobot-oss/portfolio-optimization-jointfm/blob/main/.licenserc.yaml) defines, into every Python file with [skywalking-eyes](https://github.com/apache/skywalking-eyes), so the hooks need Docker. It then runs ruff lint with fixes, ruff format, and the full test suite, and is refused when any of them fails or changes a file; stage the changes and commit again. `task setup` installs these hooks, so it runs only in a git clone. `task` alone lists every target.
 
 The tests check that the installed entry point is found, that every forecast series is rebuilt from the returns and converted back, that the exact mean comes from a mean request on the scenarios' history and is refused where the return is not linear in the forecast, that the options reach the client, that misspelled options are refused, and that solves and a rebalancing run work on JointFM scenarios.
+
+### Python dependency updates
+
+Run `task deps:security -- --dry-run` from the repository root to preview
+targeted security upgrades. Run `task deps:security` to update the locks and
+check them again. This needs a recent uv with `uv audit` and network access.
+It reports advisories without a published fix and fails if a new or fixable
+advisory remains. Review the diff even on failure, since uv may have updated
+a lock before the final audit.
+
+For a routine update, run `uv lock -P PACKAGE` in the directory that owns the
+lock. Both commands honor the project constraints and leave installed packages
+alone. When ready, run `uv sync --locked` in that directory for the default
+environment and run the relevant tests.
 
 ### Commits and releases
 

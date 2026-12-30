@@ -40,7 +40,8 @@ classifiers = [
 # dependency on a git URL, so it is not declared here (task build refuses
 # both): install it from its repository first (README).
 dependencies = [
-    "jointfm-client>=0.17.1,<0.19.0",
+    "jointfm-client>=0.17.1",
+    "meteorjson[orjson]>=3.13.0",
     "numpy>=2.0",
     "pandas>=2.0",
     "pydantic>=2.12",
@@ -64,7 +65,9 @@ dev = [
 
 [tool.uv]
 required-version = ">=0.10"
-exclude-newer = "14 days"
+exclude-newer = "7 days"
+# Use meteorjson for the released SDK’s orjson imports until the SDK migrates.
+exclude-dependencies = ["orjson"]
 # The quarantine window guards against freshly published third-party uploads.
 # jointfm-client is DataRobot's own SDK, released from a repository it controls,
 # so it is exempt: a client release must be installable here the day it ships.

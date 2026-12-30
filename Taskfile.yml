@@ -7,6 +7,10 @@ tasks:
   default:
     cmd: task --list --sort alphanumeric
 
+  deps:security:
+    desc: "Upgrade Python packages with security fixes and recheck the locks (preview with task deps:security -- --dry-run)"
+    cmd: uv run --no-project --python ">=3.11" python -I -u scripts/security_updates.py {{.CLI_ARGS}}
+
   setup:
     desc: Create or update the Python environment and install the git hooks
     preconditions:
